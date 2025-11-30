@@ -108,7 +108,7 @@ if nav == "Dashboard":
         response = requests.get(f"{API_URL}/status", timeout=2)
         if response.status_code == 200:
             backend_status = "Online"
-            status_color = "on"
+            status_color = "normal"
             data = response.json()
         else:
             backend_status = "Error"
@@ -234,17 +234,40 @@ elif nav == "Visual Test Map":
         dot_code += '    bgcolor="#0e1117";\n'
         dot_code += '    node [shape=box, style="filled", fontname="Inter", color="#30363d", fontcolor="white"];\n'
         dot_code += '    edge [color="#58a6ff"];\n'
+        dot_code += '    rankdir="LR";\n'  # Left to Right layout for better readability
         dot_code += '    "Application" [fillcolor="#1f6feb"];\n'
-        dot_code += '    "Modules" [fillcolor="#238636"];\n'
-        dot_code += '    "Application" -> "Modules";\n'
+        
+        # Group by Source
+        sources = set()
+        for test in st.session_state['tests']:
+            sources.add(test.get('source_ref', 'Unknown Source'))
+            
+        for source in sources:
+            safe_source = source.replace('"', '\\"')
+            dot_code += f'    "{safe_source}" [fillcolor="#238636", label="{safe_source}"];\n'
+            dot_code += f'    "Application" -> "{safe_source}";\n'
         
         for i, test in enumerate(st.session_state['tests']):
             node_name = f"TC-{i+1}"
-            dot_code += f'    "Modules" -> "{node_name}";\n'
-            dot_code += f'    "{node_name}" [label="{test["title"]}", fillcolor="#161b22", color="#8b949e"];\n'
+            safe_title = test["title"].replace('"', '\\"')
+            source_ref = test.get('source_ref', 'Unknown Source').replace('"', '\\"')
+            
+            # Color code based on type
+            fill_color = "#161b22"
+            if "Edge Case" in safe_title:
+                fill_color = "#da3633" # Red for edge cases
+            elif "Security" in safe_title:
+                fill_color = "#9e6a03" # Orange for security
+            
+            dot_code += f'    "{source_ref}" -> "{node_name}";\n'
+            dot_code += f'    "{node_name}" [label="{safe_title}", fillcolor="{fill_color}", color="#8b949e"];\n'
             
         dot_code += '}'
-        st.graphviz_chart(dot_code)
+        try:
+            st.graphviz_chart(dot_code)
+        except Exception as e:
+            st.error(f"Error rendering graph: {e}")
+            st.code(dot_code)
     else:
         st.info("Generate some tests first to see the dynamic map.")
         # Fallback static map with dark theme
